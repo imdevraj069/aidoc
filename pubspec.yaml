@@ -37,6 +37,9 @@ dependencies:
 
   google_fonts: ^6.2.1  # Add this line
   animations: ^2.0.11     # And this line
+  tflite_flutter: ^0.12.1
+  camera: ^0.11.3
+  image: ^4.7.2
   # --- End of new packages ---
 
 dev_dependencies:
@@ -60,6 +63,9 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+  assets:
+     - assets/model_for_flutter.tflite
+
 # Note: You will need to download the 'Inter' font and place it
 # in a new 'fonts' folder in your project root for this to work.
 # As a fallback, you can remove the 'fontFamily: Inter' lines from main.dart.

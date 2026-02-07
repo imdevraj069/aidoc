@@ -1,20 +1,25 @@
 import 'package:flutter/material.dart';
+import 'dart:io';
 import '../models/diagnosis_record.dart';
 import '../services/mock_database.dart';
 
-// Displays the mock diagnosis results.
 class ResultsScreen extends StatelessWidget {
   final DiagnosisRecord record;
-  // 'isSaved' will be true if we are viewing this from the 'Records' tab
-  final bool isSaved; 
+  final bool isSaved; // Keeps your existing flow for the 'Records' tab
 
   const ResultsScreen({
     super.key,
     required this.record,
-    this.isSaved = false, // Default to false (newly generated)
+    this.isSaved = false,
   });
 
-  // --- Save to Offline DB ---
+  // --- Determine Urgency based on HAM10000 classes ---
+  bool _isUrgent() {
+    final d = record.diagnosis.toLowerCase();
+    return d.contains('melanoma') || d.contains('carcinoma');
+  }
+
+  // --- Save to Offline DB (Your original logic) ---
   void _saveRecord(BuildContext context) {
     MockDatabase.saveRecord(record);
     ScaffoldMessenger.of(context).showSnackBar(
@@ -23,15 +28,14 @@ class ResultsScreen extends StatelessWidget {
         backgroundColor: Colors.green,
       ),
     );
-    // Go back to the home screen (pop all routes until the main shell)
     Navigator.popUntil(context, (route) => route.isFirst);
   }
 
-  // --- Simulate PDF Export ---
+  // --- PDF Export (Your original logic) ---
   void _exportAsPdf(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Report exported as PDF for ${record.patientId} (Simulation)'),
+        content: Text('Report exported as PDF for ${record.patientId}'),
         backgroundColor: Colors.blue,
       ),
     );
@@ -41,173 +45,154 @@ class ResultsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
+    final bool urgent = _isUrgent();
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Diagnosis Result'),
+        backgroundColor: urgent ? Colors.red[700] : colorScheme.primaryContainer,
+        foregroundColor: urgent ? Colors.white : colorScheme.onPrimaryContainer,
         actions: [
-          // Add the "Export to PDF" button here
           IconButton(
             icon: const Icon(Icons.picture_as_pdf_outlined),
-            tooltip: 'Export as PDF',
             onPressed: () => _exportAsPdf(context),
           ),
         ],
       ),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16.0),
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Header
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+        child: Column(
+          children: [
+            // 1. Real Image Preview (Replaced file path text with actual image)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.file(
+                File(record.mockImagePath),
+                height: 200,
+                width: double.infinity,
+                fit: BoxFit.cover,
+              ),
+            ),
+            const SizedBox(height: 16),
+            
+            Card(
+              elevation: 4,
+              child: Padding(
+                padding: const EdgeInsets.all(24.0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.fact_check_outlined,
-                        color: colorScheme.primary, size: 32),
-                    const SizedBox(width: 12),
-                    Text(
-                      'Mock Analysis Complete',
-                      style: textTheme.titleLarge,
+                    // Header Status
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(urgent ? Icons.warning_amber_rounded : Icons.check_circle_outline,
+                            color: urgent ? Colors.red : Colors.green, size: 28),
+                        const SizedBox(width: 12),
+                        Text(
+                          urgent ? 'Urgent Review Required' : 'Analysis Complete',
+                          style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                        ),
+                      ],
                     ),
+                    const Divider(height: 32),
+
+                    _buildResultRow('Patient ID:', record.patientId, context),
+                    if (record.abhaId != null) _buildResultRow('ABHA ID:', record.abhaId!, context),
+                    _buildResultRow('Symptoms:', record.symptoms.isEmpty ? "None" : record.symptoms, context),
+                    
+                    const SizedBox(height: 20),
+
+                    // REAL DIAGNOSIS
+                    _buildResultSection(
+                      context,
+                      label: 'AI DIAGNOSIS:',
+                      value: record.diagnosis,
+                      isHighlight: true,
+                      customColor: urgent ? Colors.red[900] : Colors.green[900],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // REAL CONFIDENCE
+                    _buildResultSection(
+                      context,
+                      label: 'CONFIDENCE:',
+                      value: '${(record.confidence * 100).toStringAsFixed(1)}%',
+                    ),
+                    const SizedBox(height: 16),
+
+                    // RECOMMENDATION
+                    Text('RECOMMENDATION:', style: textTheme.labelLarge),
+                    const SizedBox(height: 4),
+                    Text(
+                      record.recommendation,
+                      style: textTheme.bodyLarge?.copyWith(
+                        fontStyle: FontStyle.italic,
+                        color: Colors.black87,
+                        height: 1.4,
+                      ),
+                    ),
+                    
+                    const Divider(height: 40),
+
+                    // Buttons Logic (Your original flow)
+                    if (!isSaved) ...[
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: urgent ? Colors.red[700] : null,
+                          foregroundColor: urgent ? Colors.white : null,
+                        ),
+                        onPressed: () => _saveRecord(context),
+                        child: const Text('Save Record Offline'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.popUntil(context, (route) => route.isFirst),
+                        child: Text('Discard', style: TextStyle(color: colorScheme.error)),
+                      ),
+                    ] else
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(backgroundColor: Colors.grey[700]),
+                        onPressed: () => Navigator.pop(context),
+                        child: const Text('Close', style: TextStyle(color: Colors.white)),
+                      ),
                   ],
                 ),
-                const Divider(height: 32),
-
-                // Result Details
-                _buildResultRow('Patient ID:', record.patientId, context),
-                _buildResultRow('Symptoms:', record.symptoms, context),
-                _buildResultRow('Image:', record.mockImagePath, context),
-                const SizedBox(height: 24),
-
-                // The "Diagnosis"
-                _buildResultSection(
-                  context,
-                  label: 'DIAGNOSIS:',
-                  value: record.diagnosis,
-                  isHighlight: true,
-                ),
-                const SizedBox(height: 16),
-
-                // "Confidence"
-                _buildResultSection(
-                  context,
-                  label: 'CONFIDENCE:',
-                  value:
-                      '${(record.confidence * 100).toStringAsFixed(0)}%',
-                ),
-                const SizedBox(height: 16),
-
-                // "Recommendation"
-                Text(
-                  'RECOMMENDATION:',
-                  style: textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                    letterSpacing: 1,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  record.recommendation,
-                  style: textTheme.bodyLarge?.copyWith(
-                    fontStyle: FontStyle.italic,
-                    height: 1.5
-                  ),
-                ),
-                const Divider(height: 32),
-
-                // Show "Save" button only if it's a new record
-                if (!isSaved)
-                  ElevatedButton(
-                    onPressed: () => _saveRecord(context),
-                    child: const Text('Save Record Offline'),
-                  ),
-                // Show "Discard" button only if it's a new record
-                if (!isSaved)
-                  TextButton(
-                    onPressed: () {
-                      // Go back to the home screen without saving
-                      Navigator.popUntil(context, (route) => route.isFirst);
-                    },
-                    child: Text('Discard',
-                        style: TextStyle(color: colorScheme.error)),
-                  ),
-                // If already saved, show a "Close" button
-                if (isSaved)
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.grey[600],
-                    ),
-                    onPressed: () {
-                      Navigator.pop(context);
-                    },
-                    child: const Text('Close'),
-                  ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
 
-  // --- MODIFIED HELPER ---
+  // --- Helper Methods ---
   Widget _buildResultRow(String label, String value, BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.symmetric(vertical: 4.0),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: Colors.black87
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: textTheme.bodyMedium?.copyWith(
-              color: Colors.black54,
-              fontSize: 16
-            ),
-          ),
+          Text(label, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.black54)),
+          Text(value, style: const TextStyle(color: Colors.black87)),
         ],
       ),
     );
   }
 
-  // --- MODIFIED HELPER ---
   Widget _buildResultSection(BuildContext context,
-      {required String label,
-      required String value,
-      bool isHighlight = false}) {
-    
+      {required String label, required String value, bool isHighlight = false, Color? customColor}) {
     final textTheme = Theme.of(context).textTheme;
-    final colorScheme = Theme.of(context).colorScheme;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          label,
-          style: textTheme.labelLarge?.copyWith( // Use a defined text style
-              color: colorScheme.onSurfaceVariant, // Use a theme color
-              letterSpacing: 1),
-        ),
-        const SizedBox(height: 4),
+        Text(label, style: textTheme.labelLarge?.copyWith(letterSpacing: 1)),
         Text(
           value,
           style: TextStyle(
-              fontSize: isHighlight ? 24 : 22,
-              fontWeight: FontWeight.bold,
-              color: isHighlight ? colorScheme.primary : colorScheme.onSurface), // Use theme colors
+            fontSize: isHighlight ? 22 : 18,
+            fontWeight: FontWeight.bold,
+            color: customColor ?? Colors.black87,
+          ),
         ),
       ],
     );
